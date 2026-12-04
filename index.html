@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Afinador vocal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: lúdico, mas preciso como um afinador de pedaleira
+   IDEA: o visor de um afinador de palco, em tamanho de criança
+   PICTURE: linha/nuvem da nota-alvo e a voz (bolinha ou balão) deixando rastro
+   COLOUR/TYPE: palco escuro, verde/âmbar/vermelho de afinador; Nunito arredondada
+   LAYOUT: visor grande, barra de "segura!", teclado, ajustes do adulto escondidos */
+:root{--bg:#0f1420;--panel:#171e2e;--line:#2a3448;--ink:#e9eef7;--dim:#9aa6bd;--ok:#35e08a;--near:#ffc23d;--off:#ff4d5e;--acc:#7cc4ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(14px,3vw,32px) max(4vw,14px) 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0;font-weight:900}
+.tb{display:flex;gap:8px;flex-wrap:wrap}
+.pill{min-height:48px;padding:0 20px;border-radius:999px;border:2px solid var(--line);background:var(--panel);font-weight:900}
+.mic{background:var(--ok);border-color:var(--ok);color:#06210f}
+.mic.on{background:var(--panel);border-color:var(--line);color:var(--ink)}
+.adm{position:relative;overflow:hidden;--p:0}
+.adm::before{content:"";position:absolute;inset:0;width:calc(var(--p)*100%);background:rgba(124,196,255,.35)}
+.adm span{position:relative}
+.msg{display:none;background:#3a1a22;border:1px solid var(--off);border-radius:12px;padding:10px 14px;margin-bottom:12px}
+</style>
+<div class="top">
+  <h1>Afinador vocal</h1>
+  <div class="tb">
+    <button class="pill adm" id="adm" title="Segure por meio segundo"><span id="admL">Ajustes (segure)</span></button>
+    <button class="pill mic" id="mic">Ligar microfone</button>
+  </div>
+</div>
+<div class="msg" id="msg"></div>
+
+<style>
+.stage{position:relative;height:clamp(300px,50vh,500px);border-radius:22px;background:var(--panel);border:3px solid var(--line);overflow:hidden;transition:border-color .25s,box-shadow .25s}
+.stage[data-s=ok]{border-color:var(--ok);box-shadow:0 0 40px rgba(53,224,138,.35)}
+.stage[data-s=near]{border-color:var(--near);box-shadow:0 0 30px rgba(255,194,61,.25)}
+.stage[data-s=off]{border-color:var(--off);box-shadow:0 0 30px rgba(255,77,94,.25)}
+.stage.win{animation:win .7s ease-out}
+@keyframes win{0%{transform:scale(1)}30%{transform:scale(1.02)}100%{transform:scale(1)}}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;top:12px;right:16px;text-align:right;pointer-events:none}
+.tgt{font-size:clamp(40px,7vw,64px);font-weight:900;line-height:1}
+.tgt small{font-size:16px;opacity:.7;font-weight:700;margin-left:6px}
+.sung{opacity:.75;font-weight:700;font-size:15px;margin-top:4px}
+.hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:clamp(20px,3.4vw,30px);font-weight:900;pointer-events:none;text-shadow:0 2px 10px rgba(0,0,0,.45)}
+.stage[data-skin=balao] .hud{color:#12324d}
+.stage[data-skin=balao] .hint{text-shadow:0 1px 0 rgba(255,255,255,.7)}
+</style>
+<div class="stage" id="stage">
+  <canvas id="cv"></canvas>
+  <div class="hud"><div class="tgt" id="tName">Sol<small>G4</small></div><div class="sung" id="sung">—</div></div>
+  <div class="hint" id="hint">Ligue o microfone</div>
+</div>
+
+<style>
+.hold{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;margin:14px 0 18px}
+.bar{height:22px;border-radius:999px;background:var(--panel);border:2px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ok);border-radius:999px}
+.stars{font-weight:900;font-size:22px;color:var(--near);white-space:nowrap}
+.best{color:var(--dim);font-size:14px;font-weight:700;margin-left:10px;white-space:nowrap}
+</style>
+<div class="hold">
+  <div class="bar" title="Tempo segurando a nota no verde"><i id="bar"></i></div>
+  <div><span class="stars" id="stars">★ 0</span><span class="best" id="best">Melhor: 0,0 s</span></div>
+</div>
+
+<style>
+.kbhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.kbhead h2{font-size:18px;margin:0}
+.oct{display:flex;align-items:center;gap:8px;font-weight:700}
+.oct button{min-height:44px;min-width:44px;padding:0 14px;border-radius:12px;background:var(--panel);border:2px solid var(--line);font-weight:900}
+.kb{position:relative;display:flex;height:150px;user-select:none;touch-action:manipulation}
+.w{flex:1;border:2px solid #0b0f18;border-radius:0 0 10px 10px;background:#f4f6fb;color:#3b4560;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-weight:900;font-size:14px}
+.b{position:absolute;top:0;width:8%;height:60%;background:#151a26;border:2px solid #0b0f18;border-radius:0 0 8px 8px;z-index:1}
+.w.sel{background:var(--ok);color:#06210f}.b.sel{background:var(--ok)}
+</style>
+<div class="kbhead">
+  <h2>Nota-alvo (toque para ouvir)</h2>
+  <div class="oct"><button id="octDn" aria-label="Oitava abaixo">‹</button><span id="octL">Oitava 4</span><button id="octUp" aria-label="Oitava acima">›</button><button id="again">Ouvir de novo</button></div>
+</div>
+<div class="kb" id="kb"></div>
+
+<style>
+.admin{display:none;margin-top:22px}
+body.adult .admin{display:block}
+.admin h2{font-size:18px;margin:0 0 10px}
+.lvl{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:14px}
+.lvl h3,.opt h3{margin:0 0 8px;font-size:14px;color:var(--dim);font-weight:700}
+.lvbar{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.lvbar button{min-height:48px;border-radius:8px;border:2px solid var(--line);background:transparent;font-weight:900}
+.lvbar button.f{background:linear-gradient(var(--ok),#22b56c);border-color:transparent;color:#06210f}
+.lvbar button.cur{outline:3px solid var(--ink);outline-offset:1px}
+.lvinfo{margin-top:8px;font-weight:700}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:14px}
+.opt{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:12px 14px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:transparent;font-weight:700}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#071827}
+.note{color:var(--dim);font-size:14px;margin-top:14px}
+.reset{min-height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:transparent;font-weight:700;margin-top:10px}
+</style>
+<section class="admin" id="admin">
+  <h2>Ajustes do adulto</h2>
+  <div class="lvl">
+    <h3>Dificuldade</h3>
+    <div class="lvbar" id="lvbar"></div>
+    <div class="lvinfo" id="lvinfo"></div>
+  </div>
+  <div class="opts">
+    <div class="opt"><h3>Visual</h3><div class="seg" data-k="skin"><button data-v="balao">Infantil</button><button data-v="pedal">Pro</button></div></div>
+    <div class="opt"><h3>Modo</h3><div class="seg" data-k="mode"><button data-v="nota">Nota escolhida</button><button data-v="livre">Livre (nota mais próxima)</button></div></div>
+    <div class="opt"><h3>Segurar no verde por</h3><div class="seg" data-k="goal"><button data-v="2">2 s</button><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="8">8 s</button></div></div>
+    <div class="opt"><h3>Oitava da voz</h3><div class="seg" data-k="anyOct"><button data-v="1">Aceitar qualquer oitava</button><button data-v="0">Só a oitava exata</button></div></div>
+  </div>
+  <button class="reset" id="rst">Zerar estrelas e recorde</button>
+  <p class="note">100 cents = 1 semitom. "Queda perdoada" é quanto tempo fora do verde é tolerado antes de a barra zerar. Barra de espaço toca a nota de novo.</p>
+</section>
+</div>
+
+<script>
+{
+/* ===== Núcleo: notas, configuração ===== */
+const NAMES=['Dó','Dó♯','Ré','Ré♯','Mi','Fá','Fá♯','Sol','Sol♯','Lá','Lá♯','Si'];
+const LET=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const LV=[[50,.8],[45,.7],[40,.6],[35,.5],[30,.45],[25,.4],[20,.3],[15,.25],[10,.2],[5,.15]];
+const $=id=>document.getElementById(id);
+const S={target:67,octave:4,mode:'nota',level:1,goal:3,anyOct:1,skin:'pedal',best:0,stars:0};
+try{Object.assign(S,JSON.parse(localStorage.getItem('afinadorVocal2')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('afinadorVocal2',JSON.stringify(S))}catch(e){}};
+const tol=()=>LV[S.level][0],grace=()=>LV[S.level][1];
+const mf=m=>440*Math.pow(2,(m-69)/12),fm=f=>69+12*Math.log2(f/440);
+const nm=m=>NAMES[((m%12)+12)%12],lt=m=>LET[((m%12)+12)%12]+(Math.floor(m/12)-1);
+const zone=c=>c===null?'':Math.abs(c)<=tol()?'ok':Math.abs(c)<=tol()*2?'near':'off';
+
+/* ===== Plugins: cada plugin pode ter init(api), onFrame(st), onWin(st) ===== */
+const plugins=[];
+const use=p=>{plugins.push(p);p.init&&p.init(api)};
+
+/* ===== Áudio ===== */
+let ac=null,an=null,buf=null,stream=null,running=false,ignoreUntil=0;
+function ctx(){if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}
+function playTone(m,dur=1.5){
+  if(m==null)return;ctx();
+  const t=ac.currentTime,g=ac.createGain();g.connect(ac.destination);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  [[1,1],[2,.35],[3,.15],[4,.06]].forEach(([h,a])=>{const o=ac.createOscillator(),og=ac.createGain();o.frequency.value=mf(m)*h;og.gain.value=a;o.connect(og);og.connect(g);o.start(t);o.stop(t+dur)});
+  ignoreUntil=performance.now()+dur*1000+150;resetVoice();
+}
+function chime(){
+  ctx();const t=ac.currentTime;
+  [[84,0],[88,.12],[91,.24]].forEach(([m,d])=>{const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=mf(m);g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.2,t+d+.01);g.gain.exponentialRampToValueAtTime(.001,t+d+.5);o.connect(g);g.connect(ac.destination);o.start(t+d);o.stop(t+d+.55)});
+  ignoreUntil=performance.now()+900;resetVoice();
+}
+
+/* ===== Detecção de altura (YIN) + suavização ===== */
+let dif=null,cmn=null;
+function yin(b,sr){
+  const tMin=Math.floor(sr/1100),tMax=Math.min(Math.floor(sr/75),b.length>>1),W=b.length-tMax;
+  if(!dif||dif.length<tMax+2){dif=new Float32Array(tMax+2);cmn=new Float32Array(tMax+2)}
+  let run=0;cmn[0]=1;
+  for(let t=1;t<=tMax;t++){let s=0;for(let i=0;i<W;i++){const d=b[i]-b[i+t];s+=d*d}dif[t]=s;run+=s;cmn[t]=run?s*t/run:1}
+  let tau=-1;
+  for(let t=tMin;t<tMax;t++){if(cmn[t]<.15){while(t+1<tMax&&cmn[t+1]<cmn[t])t++;tau=t;break}}
+  if(tau<1)return -1;
+  const a=cmn[tau-1],c=cmn[tau],d=cmn[tau+1],den=a+d-2*c,sh=den?(a-d)/(2*den):0;
+  return sr/(tau+sh);
+}
+let recent=[],sm=null,lastVoice=0;
+function resetVoice(){recent=[];sm=null}
+function readPitch(now){
+  let f=-1;
+  if(running&&now>ignoreUntil){
+    an.getFloatTimeDomainData(buf);let r=0;for(let i=0;i<buf.length;i++)r+=buf[i]*buf[i];
+    if(Math.sqrt(r/buf.length)>.012)f=yin(buf,ac.sampleRate);
+  }
+  if(f>70&&f<1100){
+    recent.push(f);if(recent.length>7)recent.shift();
+    if(recent.length>=3){
+      const s=[...recent].sort((a,b)=>a-b),m=fm(s[s.length>>1]);
+      sm=(sm===null||Math.abs(m-sm)>1.5)?m:sm+(m-sm)*.2;
+      lastVoice=now;
+    }
+  }else{recent=[];if(now-lastVoice>180)sm=null}
+  return sm;
+}
+
+/* ===== Skins: cada uma desenha o visor ===== */
+const skins={
+  pedal:{
+    colors:{ok:'#35e08a',near:'#ffc23d',off:'#ff4d5e',ink:'#e9eef7'},
+    draw(cx,W,H,st){
+      const {y,mid,x0,span,col,trail}=st,t=tol();
+      cx.fillStyle='#171e2e';cx.fillRect(0,0,W,H);
+      cx.fillStyle='rgba(255,77,94,.06)';cx.fillRect(0,0,W,H);
+      cx.fillStyle='rgba(255,194,61,.10)';cx.fillRect(0,y(t*2),W,y(-t*2)-y(t*2));
+      cx.fillStyle='rgba(53,224,138,.20)';cx.fillRect(0,y(t),W,y(-t)-y(t));
+      cx.strokeStyle='rgba(233,238,247,.9)';cx.lineWidth=3;cx.beginPath();cx.moveTo(0,mid);cx.lineTo(W,mid);cx.stroke();
+      cx.fillStyle='rgba(233,238,247,.55)';cx.font='700 13px Nunito,system-ui,sans-serif';
+      cx.fillText('mais agudo ↑',14,22);cx.fillText('mais grave ↓',14,H-12);
+      cx.lineWidth=6;cx.lineCap='round';
+      trail((a,b,c,al)=>{cx.globalAlpha=al;cx.strokeStyle=col(c);cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.stroke()});
+      cx.globalAlpha=1;
+      if(st.c!==null){const c=col(st.c);cx.shadowColor=c;cx.shadowBlur=26;cx.fillStyle=c;cx.beginPath();cx.arc(x0,y(st.c),17,0,7);cx.fill();cx.shadowBlur=0}
+      else{cx.strokeStyle='rgba(233,238,247,.35)';cx.lineWidth=2;cx.beginPath();cx.arc(x0,mid,15,0,7);cx.stroke()}
+    }
+  },
+  balao:{
+    smooth:.45,range:t=>Math.max(90,t*3.2),
+    colors:{ok:'#11a85a',near:'#d98a00',off:'#e0364a',ink:'#12324d'},
+    draw(cx,W,H,st){
+      const {y,mid,x0,col,trail,now}=st,t=tol();
+      const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#6cc3ff');g.addColorStop(1,'#e3f4ff');
+      cx.fillStyle=g;cx.fillRect(0,0,W,H);
+      cx.fillStyle='rgba(255,255,255,.55)';cx.fillRect(0,y(t),W,y(-t)-y(t));
+      const puff=(x,yy,r)=>{cx.beginPath();cx.arc(x,yy,r,0,7);cx.arc(x+r*.9,yy-r*.35,r*.8,0,7);cx.arc(x+r*1.7,yy,r*.75,0,7);cx.fill()};
+      cx.fillStyle='#fff';
+      const off=(now/110)%(W+200);
+      for(let i=0;i<4;i++){const x=((i*(W+200)/4)-off+W+200)%(W+200)-120;puff(x,mid+(i%2?10:-10),Math.max(14,Math.min(28,(y(-t)-y(t))/2)))}
+      cx.setLineDash([10,10]);cx.strokeStyle='rgba(18,50,77,.45)';cx.lineWidth=2;cx.beginPath();cx.moveTo(0,mid);cx.lineTo(W,mid);cx.stroke();cx.setLineDash([]);
+      cx.fillStyle='rgba(18,50,77,.6)';cx.font='700 13px Nunito,system-ui,sans-serif';
+      cx.fillText('mais agudo ↑',14,22);cx.fillText('mais grave ↓',14,H-12);
+      trail((a,b,c,al)=>{cx.globalAlpha=al*.8;cx.fillStyle=col(c);cx.beginPath();cx.arc(b.x,b.y,3,0,7);cx.fill()},4);
+      cx.globalAlpha=1;
+      const by=st.c!==null?y(st.c):mid,c=st.c!==null?col(st.c):'#9fb3c8',bob=Math.sin(now/900)*1.5;
+      cx.strokeStyle='rgba(18,50,77,.6)';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x0,by+30+bob);cx.quadraticCurveTo(x0-8,by+50,x0+2,by+72);cx.stroke();
+      cx.fillStyle=c;cx.beginPath();cx.ellipse(x0,by+bob,23,28,0,0,7);cx.fill();
+      cx.beginPath();cx.moveTo(x0-5,by+31+bob);cx.lineTo(x0+5,by+31+bob);cx.lineTo(x0,by+25+bob);cx.fill();
+      cx.fillStyle='rgba(255,255,255,.55)';cx.beginPath();cx.ellipse(x0-8,by-10+bob,6,10,-.4,0,7);cx.fill();
+    }
+  }
+};
+
+/* ===== Estado do treino ===== */
+let hist=[],hold=0,streak=0,outFor=0,last=performance.now(),freeTgt=null,disp=null;
+const WIN=6000;
+const api={S,save,playTone,on:use};
+
+const cv=$('cv'),cx=cv.getContext('2d');
+function draw(now,c){
+  const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+  cx.setTransform(dpr,0,0,dpr,0,0);
+  const sk=skins[S.skin]||skins.pedal,R=sk.range?sk.range(tol()):Math.max(60,Math.min(130,tol()*2.6)),mid=H/2,k=(H/2-34)/R;
+  const y=v=>mid-Math.max(-R,Math.min(R,v))*k,x0=W-56,span=W-96;
+  const col=v=>sk.colors[zone(v)]||sk.colors.ink;
+  const trail=(fn,step=1)=>{let prev=null,i=0;for(const p of hist){if(p.c===null){prev=null;continue}
+    const pt={x:x0-(now-p.t)/WIN*span,y:y(p.c)};if(prev&&(i++%step===0))fn(prev,pt,p.c,.25+.75*(1-(now-p.t)/WIN));prev=pt}};
+  sk.draw(cx,W,H,{y,mid,x0,span,col,trail,c,now});
+}
+
+function win(){
+  S.stars++;save();
+  const st=$('stage');st.classList.remove('win');void st.offsetWidth;st.classList.add('win');chime();
+  plugins.forEach(p=>p.onWin&&p.onWin(S));
+}
+
+function loop(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  const midi=readPitch(now);
+  let c=null;
+  if(midi!==null){
+    let tgt=S.target;
+    if(S.mode==='livre'){tgt=Math.round(midi);freeTgt=tgt}
+    c=(midi-tgt)*100;
+    if(S.anyOct||S.mode==='livre')c=((c%1200)+1800)%1200-600;
+  }
+  /* Visual infantil: movimento mais lento e suave (a pontuação acompanha o que a criança vê) */
+  const skin=skins[S.skin]||skins.pedal;
+  if(c===null)disp=null;else if(skin.smooth&&disp!==null)disp+=(c-disp)*Math.min(1,dt/skin.smooth);else disp=c;
+  c=disp;
+  hist.push({t:now,c});while(hist.length&&now-hist[0].t>WIN)hist.shift();
+
+  const ok=c!==null&&Math.abs(c)<=tol();
+  if(ok){hold+=dt;streak+=dt;outFor=0}else{outFor+=dt;if(outFor>grace()){hold=0;streak=0}}
+  if(streak>S.best)S.best=streak;
+  if(hold>=S.goal){hold=0;win()}
+  plugins.forEach(p=>p.onFrame&&p.onFrame({c,midi,ok,hold,now}));
+
+  const sk=skins[S.skin]||skins.pedal,tg=S.mode==='livre'?freeTgt:S.target,z=zone(c);
+  $('tName').innerHTML=tg==null?'—':nm(tg)+'<small>'+lt(tg)+'</small>';
+  $('sung').textContent=midi==null?(running?'Aguardando voz…':'—'):'Você: '+nm(Math.round(midi))+' ('+lt(Math.round(midi))+') · '+(c>0?'+':'')+Math.round(c)+' cents';
+  const st=$('stage');st.dataset.s=z;st.dataset.skin=S.skin;
+  $('hint').textContent=!running?'Ligue o microfone':now<=ignoreUntil?'Escuta…':c===null?'Cante a nota':ok?'Isso! Segura!':outFor<=grace()?'Quase! Segura!':c>0?'Desce um pouquinho ↓':'Sobe um pouquinho ↑';
+  $('hint').style.color=c===null?sk.colors.ink:sk.colors[z];
+  $('bar').style.width=Math.min(100,hold/S.goal*100)+'%';
+  $('stars').textContent='★ '+S.stars;
+  $('best').textContent='Melhor: '+S.best.toFixed(1).replace('.',',')+' s';
+  draw(now,c);
+  requestAnimationFrame(loop);
+}
+
+/* ===== Interface ===== */
+const msg=t=>{const m=$('msg');m.textContent=t;m.style.display=t?'block':'none'};
+async function startMic(){
+  if(running){stream.getTracks().forEach(t=>t.stop());running=false;$('mic').textContent='Ligar microfone';$('mic').classList.remove('on');save();return}
+  ctx();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Este navegador não liberou o microfone aqui. Abra o arquivo direto no Chrome ou por um endereço https.');return}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){msg('Não consegui acessar o microfone ('+e.name+'). Libere a permissão no ícone ao lado do endereço e tente de novo.');return}
+  const src=ac.createMediaStreamSource(stream);an=ac.createAnalyser();an.fftSize=2048;src.connect(an);buf=new Float32Array(an.fftSize);
+  running=true;msg('');$('mic').textContent='Desligar microfone';$('mic').classList.add('on');
+}
+
+function render(){
+  const base=12*(S.octave+1),wh=[0,2,4,5,7,9,11,12],bl=[[1,0],[3,1],[6,3],[8,4],[10,5]],sel=S.mode==='nota'?S.target:null;
+  $('kb').innerHTML=wh.map(o=>`<button class="w${base+o===sel?' sel':''}" data-m="${base+o}">${nm(base+o)}</button>`).join('')+
+    bl.map(([o,i])=>`<button class="b${base+o===sel?' sel':''}" data-m="${base+o}" aria-label="${nm(base+o)}" style="left:calc(${(i+1)/8*100}% - 4%)"></button>`).join('');
+  $('octL').textContent='Oitava '+S.octave;
+  $('lvbar').innerHTML=LV.map((_,i)=>`<button data-l="${i}" class="${i<=S.level?'f':''}${i===S.level?' cur':''}" aria-label="Nível ${i}">${i}</button>`).join('');
+  $('lvinfo').textContent='Nível '+S.level+' · faixa verde ±'+tol()+' cents · queda perdoada '+String(grace()).replace('.',',')+' s';
+  document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[g.dataset.k])===b.dataset.v)));
+}
+$('kb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.target=+b.dataset.m;S.mode='nota';save();render();playTone(S.target)});
+$('lvbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.level=+b.dataset.l;hold=0;save();render()});
+$('octDn').onclick=()=>{if(S.octave>2){S.octave--;S.target-=12;save();render()}};
+$('octUp').onclick=()=>{if(S.octave<5){S.octave++;S.target+=12;save();render()}};
+const again=()=>playTone(S.mode==='nota'?S.target:freeTgt);
+$('again').onclick=again;
+$('mic').onclick=startMic;
+$('rst').onclick=()=>{S.stars=0;S.best=0;save()};
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat)again()}});
+document.querySelectorAll('.seg').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=g.dataset.k,v=b.dataset.v;S[k]=(k==='mode'||k==='skin')?v:+v;hold=0;save();render()}));
+
+/* Ajustes do adulto: segurar 0,5 s para abrir; um toque fecha */
+const adm=$('adm');let hT=null,hStart=0;
+const setAdult=on=>{document.body.classList.toggle('adult',on);$('admL').textContent=on?'Fechar ajustes':'Ajustes (segure)';adm.style.setProperty('--p',0)};
+const holdTick=()=>{const p=Math.min(1,(performance.now()-hStart)/500);adm.style.setProperty('--p',p);if(p>=1){hT=null;setAdult(true);$('admin').scrollIntoView({behavior:'smooth'})}else hT=requestAnimationFrame(holdTick)};
+adm.addEventListener('pointerdown',e=>{if(document.body.classList.contains('adult')){setAdult(false);return}hStart=performance.now();hT=requestAnimationFrame(holdTick)});
+const cancel=()=>{if(hT){cancelAnimationFrame(hT);hT=null;adm.style.setProperty('--p',0)}};
+['pointerup','pointerleave','pointercancel'].forEach(ev=>adm.addEventListener(ev,cancel));
+adm.addEventListener('contextmenu',e=>e.preventDefault());
+setInterval(save,5000);
+
+render();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
